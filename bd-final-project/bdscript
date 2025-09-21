@@ -1,0 +1,45 @@
+#!/bin/bash
+
+log_source="file.log"
+limit=$((1024 * 1024))  
+output_dir="logs"
+mkdir -p "$output_dir"
+rm -f "$output_dir"/log-*.log
+
+declare -A file_parts=( ["INFO"]=0 ["WARNING"]=0 ["ERROR"]=0 )
+
+generate_filename() {
+    local level="$1"
+    local count="${file_parts[$level]}"
+    local prefix="log-${level,,}"
+    local name="$output_dir/$prefix"
+    [[ $count -ne 0 ]] && name+="-$count"
+    echo "$name.log"
+}
+
+append_to_log() {
+    local level="$1"
+    local content="$2"
+    local path
+    path=$(generate_filename "$level")
+
+    if [[ -e "$path" ]]; then
+        local current_size
+        current_size=$(stat --format=%s "$path" 2>/dev/null || stat -f%z "$path")
+        if [[ "$current_size" -ge "$limit" ]]; then
+            ((file_parts[$level]++))
+            path=$(generate_filename "$level")
+        fi
+    fi
+
+    echo "$content" >> "$path"
+}
+
+tac "$log_source" | while IFS= read -r record; do
+    case "$record" in
+        *"INFO"*) append_to_log "INFO" "$record" ;;
+        *"WARNING"*) append_to_log "WARNING" "$record" ;;
+        *"ERROR"*) append_to_log "ERROR" "$record" ;;
+    esac
+done
+cowsay FINISH | lolcat
